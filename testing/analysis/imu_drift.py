@@ -1,4 +1,4 @@
-071937"""Four IMUs: uncorrected gyroscope integration + 3D animation.
+"""Four IMUs: uncorrected gyroscope integration + 3D animation.
 
 Usage: python imu_visualization.py [run.csv]
 Install plotting dependency: python -m pip install matplotlib
