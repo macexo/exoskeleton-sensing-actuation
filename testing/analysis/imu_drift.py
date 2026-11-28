@@ -1,6 +1,6 @@
 """Four IMUs: uncorrected gyroscope integration + 3D animation.
 
-Usage: python imu_visualization.py [run.csv]
+Usage: python imu_drift.py [run.csv]
 Install plotting dependency: python -m pip install matplotlib
 Set USE_MAHONY = True only after implementing the Mahony TODO below.
 """
@@ -166,10 +166,11 @@ def drift_angle(q):
 def animate(imus, use_mahony=False):
     import matplotlib.pyplot as plt
     from matplotlib.animation import FuncAnimation
+    from matplotlib.widgets import Slider, Button
     from mpl_toolkits.mplot3d.art3d import Poly3DCollection
 
     fig = plt.figure(figsize=(11, 8))
-    fig.subplots_adjust(left=0.02, right=0.98, bottom=0.03, top=0.90,
+    fig.subplots_adjust(left=0.02, right=0.98, bottom=0.15, top=0.90,
                         wspace=0.01, hspace=0.16)
     mode = "Mahony" if use_mahony else "GYRO ONLY - no bias correction"
     title = fig.suptitle(mode, fontsize=15)
@@ -196,10 +197,32 @@ def animate(imus, use_mahony=False):
     t_start = min(imu.times[0] for imu in imus)
     t_end = max(imu.times[-1] for imu in imus)
     duration = t_end - t_start
-    frame_count = math.ceil(duration * FPS / PLAYBACK_SPEED) + 1
+    step = PLAYBACK_SPEED / FPS
 
-    def update(frame):
-        elapsed = min(frame * PLAYBACK_SPEED / FPS, duration)
+    # A shared timeline for all four IMUs, in recorded seconds.
+    slider_ax = fig.add_axes([0.15, 0.055, 0.52, 0.035])
+    progress = Slider(slider_ax, "Time (s)", 0.0,
+                      duration if duration > 0 else 1.0,
+                      valinit=0.0, valfmt="%.2f s")
+    if duration == 0:
+        progress.set_active(False)
+
+    button_ax = fig.add_axes([0.85, 0.045, 0.11, 0.055])
+    play_button = Button(button_ax, "Pause")
+    elapsed = 0.0
+    playing = True
+
+    def render(elapsed):
+        # Synchronize the slider without triggering its seek callback.
+        if progress.val != elapsed:
+            progress.eventson = False
+            progress.drawon = False
+            try:
+                progress.set_val(elapsed)
+            finally:
+                progress.eventson = True
+                progress.drawon = True
+        progress.valtext.set_text(f"{elapsed:.2f} / {duration:.2f} s")
         time = t_start + elapsed
         title.set_text(f"{mode} | t = {elapsed:.2f} s")
         artists = [title]
@@ -217,9 +240,41 @@ def animate(imus, use_mahony=False):
             artists.extend([body, *axes_lines, *tip_labels])
         return artists
 
-    animation = FuncAnimation(fig, update, frames=frame_count,
-                              interval=1000/FPS, blit=False, repeat=True,
+    def seek(value):
+        nonlocal elapsed
+        elapsed = max(0.0, min(float(value), duration))
+        render(elapsed)
+        fig.canvas.draw_idle()
+
+    def update(_frame):
+        nonlocal elapsed
+        # Do not advance while the user is dragging the slider.
+        if playing and not progress.drag_active:
+            if elapsed >= duration:
+                elapsed = 0.0
+            else:
+                elapsed = min(elapsed + step, duration)
+        return render(elapsed)
+
+    progress.on_changed(seek)
+    animation = FuncAnimation(fig, update, init_func=lambda: render(elapsed),
+                              interval=1000/FPS, blit=False,
                               cache_frame_data=False)
+
+    def toggle_play(_event):
+        nonlocal playing
+        playing = not playing
+        if playing:
+            play_button.label.set_text("Pause")
+            animation.resume()
+        else:
+            play_button.label.set_text("Play")
+            animation.pause()
+        fig.canvas.draw_idle()
+
+    play_button.on_clicked(toggle_play)
+    # Keep the widgets alive even if the backend uses a nonblocking window.
+    animation._playback_widgets = (progress, play_button)
     plt.show()
     return animation
 
