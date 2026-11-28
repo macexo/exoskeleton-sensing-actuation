@@ -170,7 +170,17 @@ def animate(imus, use_mahony=False):
     from mpl_toolkits.mplot3d.art3d import Poly3DCollection
 
     fig = plt.figure(figsize=(11, 8))
-    fig.subplots_adjust(left=0.02, right=0.98, bottom=0.15, top=0.90,
+
+    # Press + / - to grow or shrink the window by 10% while it runs.
+    def on_key(event):
+        w, h = fig.get_size_inches()
+        if event.key == "+":
+            fig.set_size_inches(w * 1.1, h * 1.1, forward=True)
+        elif event.key == "-":
+            fig.set_size_inches(w / 1.1, h / 1.1, forward=True)
+
+    fig.canvas.mpl_connect("key_press_event", on_key)
+    fig.subplots_adjust(left=0.02, right=0.98, bottom=0.03, top=0.90,
                         wspace=0.01, hspace=0.16)
     mode = "Mahony" if use_mahony else "GYRO ONLY - no bias correction"
     title = fig.suptitle(mode, fontsize=15)
